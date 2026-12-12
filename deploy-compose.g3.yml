@@ -5,7 +5,7 @@
 #   ms-entrepot-omop (+ son worker Kafka)   -> API d'ingestion FHIR R4 (8006)
 #   ms-recherche                            -> application chercheur (8007)
 #   ms-ia-complications                     -> modèle de risque (8008)
-#   supervision-dashboard                   -> frontend de supervision (5179)
+#   supervision-dashboard                   -> frontend de supervision (5175)
 #   data-hub-postgres                       -> entrepôt OMOP
 #   recherche-postgres                      -> base dédiée ms-recherche
 #
@@ -212,7 +212,14 @@ services:
       - smart-health-net
 
   ms-recherche:
-    build: ./ms-recherche
+    # Forme longue obligatoire : le front recherche-ui est compilé DANS cette image
+    # (cf. ms-recherche/Dockerfile) et Vite grave VITE_GATEWAY_URL au build.
+    # Sans cet argument, le front retombe sur http://<hôte de la page>:8080, soit
+    # notre propre LXC 172.16.1.223:8080 où rien n'écoute : login OAuth2 impossible.
+    build:
+      context: ./ms-recherche
+      args:
+        VITE_GATEWAY_URL: ${VITE_GATEWAY_URL:-http://localhost:8080}
     container_name: ms-recherche
     ports:
       - "${MS_RECHERCHE_PORT:-8007}:8007"
