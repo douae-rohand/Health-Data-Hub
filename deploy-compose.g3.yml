@@ -1,15 +1,21 @@
 # =============================================================================
-# Groupe 3 — Health Data Hub : pile G3 autonome
+# Groupe 3 — Health Data Hub : services G3 (plan de contrôle partagé)
 # =============================================================================
-# Démarre UNIQUEMENT les 3 services de G3 et leurs dépendances :
+# Démarre UNIQUEMENT les 3 services de G3 et leurs sidecars :
 #   ms-entrepot-omop (+ son worker Kafka)   -> API d'ingestion FHIR R4 (8006)
 #   ms-recherche                            -> application chercheur (8007)
 #   ms-ia-complications                     -> modèle de risque (8008)
 #   supervision-dashboard                   -> frontend de supervision (5179)
 #   data-hub-postgres                       -> entrepôt OMOP
 #   recherche-postgres                      -> base dédiée ms-recherche
-#   kafka + kafka-entrepot-omop-init        -> topic d'ingestion + DLQ
-#   service-registry                        -> registre Eureka
+#
+# Le plan de contrôle (Eureka, api-gateway, ms-identite-ins, Kafka) NE figure PAS
+# ici : il est unique et partagé par les 5 groupes (cf. deploy-compose.control.yml
+# et le plan de déploiement §3). Les services G3 s'y raccordent par variables
+# d'environnement (EUREKA_URL, KAFKA_BOOTSTRAP_SERVERS, IDENTITY_*).
+# En local, l'Eureka et le Kafka de développement viennent du compose racine
+# (docker-compose.yml, même projet et même réseau) : le lancer d'abord.
+# En déploiement, ils viennent des LXC du plan de contrôle (172.16.1.241 et .244).
 #
 # Utilisation, depuis la racine du dépôt :
 #   docker compose -f deploy-compose.g3.yml up -d --build
@@ -26,10 +32,16 @@
 # conteneurs « orphelins » des autres groupes : c'est un avertissement sans
 # effet. Ne JAMAIS lancer ce fichier avec --remove-orphans.
 #
-# Dépendances externes, non démarrées ici :
-#   - ms-identite-ins / api-gateway (G1) : jettons JWT RS256 (JWKS) et sources
-#     HTTP de supervision ; sans G1, les endpoints métier répondent 401.
-#   - ms-ia-fraude (G1) : source déclarée dans DATA_HUB_SOURCES_STATS.
+# Dépendances externes, non démarrées ici (plan de contrôle, §2 et §4 du plan) :
+#   - service-registry (Eureka)      -> http://172.16.1.241:8761/eureka/
+#   - kafka (broker unique)          -> 172.16.1.244:9092
+#   - ms-identite-ins / api-gateway  -> jetons JWT RS256 (JWKS), sources HTTP de
+#     supervision et routage lb://<service> ; sans eux, les endpoints répondent 401.
+#   - ms-ia-fraude (G1)              -> source déclarée dans DATA_HUB_SOURCES_STATS.
+#   - Topics Kafka, créés UNE SEULE FOIS sur le broker partagé (§4.3), en
+#     --replication-factor 1 : g4.dossier.research-consented (3 partitions) et son .dlq.
+#     G3 ne les crée plus localement : le groupe producteur (G4) ou le coordinateur
+#     du plan de contrôle s'en charge.
 # =============================================================================
 
 name: health-data-hub
@@ -40,68 +52,6 @@ x-entrepot-runtime: &entrepot-runtime
   build: ./ms-entrepot-omop
 
 services:
-  # Registre Netflix Eureka : les trois services G3 s'y enregistrent, la
-  # gateway y résout ses routes lb://<service-name>.
-  service-registry:
-    build: ./service-registry
-    container_name: service-registry
-    ports:
-      - "8761:8761"
-    restart: unless-stopped
-    networks:
-      - smart-health-net
-
-  kafka:
-    image: apache/kafka:4.4.0
-    environment:
-      KAFKA_NODE_ID: "1"
-      KAFKA_PROCESS_ROLES: "broker,controller"
-      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093"
-      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092"
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT"
-      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
-      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
-      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
-      KAFKA_LOG_DIRS: "/var/lib/kafka/data"
-      # Alignement explicite de la taille max des messages avec KAFKA_MAX_MESSAGE_BYTES
-      # (consommateur ET producteur DLQ de ms-entrepot-omop utilisent la même valeur).
-      KAFKA_MESSAGE_MAX_BYTES: "${KAFKA_MAX_MESSAGE_BYTES:-1048576}"
-      KAFKA_REPLICA_FETCH_MAX_BYTES: "${KAFKA_MAX_MESSAGE_BYTES:-1048576}"
-    volumes:
-      - kafka-broker-data:/var/lib/kafka/data
-    healthcheck:
-      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
-      interval: 5s
-      timeout: 8s
-      retries: 20
-    restart: unless-stopped
-    networks:
-      - smart-health-net
-
-  # Initialisation des topics Kafka du microservice OMOP : topic d'ingestion et DLQ.
-  # Service indépendant, idempotent grâce à --if-not-exists.
-  kafka-entrepot-omop-init:
-    image: apache/kafka:4.4.0
-    depends_on:
-      kafka:
-        condition: service_healthy
-    environment:
-      KAFKA_TOPIC_INGEST: ${KAFKA_TOPIC_INGEST:-g4.dossier.research-consented}
-      KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-g4.dossier.research-consented.dlq}
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        for topic in "$$KAFKA_TOPIC_INGEST" "$$KAFKA_TOPIC_DLQ"; do
-          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
-        done
-    networks:
-      - smart-health-net
-
   # Entrepôt OMOP. Le schéma (5 tables x 3 schémas régionaux), vocab, admin,
   # dwh, recherche_vues et les rôles en lecture seule ne sont créés qu'au
   # premier démarrage, sur un volume vide.
@@ -200,7 +150,9 @@ services:
       DATABASE_URL: ${DATA_HUB_DATABASE_URL}
       PSEUDONYM_KEY: ${DATA_HUB_PSEUDONYM_KEY}
       INS_FHIR_SYSTEM: ${DATA_HUB_INS_FHIR_SYSTEM:-urn:ma:ins}
-      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
+      # Broker unique du plan de contrôle ; les topics (dont la DLQ) y sont créés
+      # une seule fois, en amont, par G4 ou le coordinateur.
+      KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-172.16.1.244:9092}
       KAFKA_TOPIC_INGEST: ${KAFKA_TOPIC_INGEST:-g4.dossier.research-consented}
       KAFKA_TOPIC_DLQ: ${KAFKA_TOPIC_DLQ:-g4.dossier.research-consented.dlq}
       KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-ms-entrepot-omop-ingest}
@@ -211,10 +163,6 @@ services:
     depends_on:
       data-hub-postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
-      kafka-entrepot-omop-init:
-        condition: service_completed_successfully
     networks:
       - smart-health-net
 
@@ -289,6 +237,12 @@ services:
       IDENTITY_ISSUER: ${DATA_HUB_IDENTITY_ISSUER:-http://localhost:8001}
       IDENTITY_JWK_SET_URI: ${IDENTITY_JWK_SET_URI:-http://host.docker.internal:8001/oauth2/jwks}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-platform-api}
+      # Enregistrement Eureka (lb://ms-recherche) : désactivé par défaut côté
+      # application (RECHERCHE_EUREKA_ENABLED), réactivé ici pour le déploiement.
+      # prefer-ip-address=true côté app : l'IP annoncée vient d'EUREKA_INSTANCE_IP_ADDRESS.
+      RECHERCHE_EUREKA_ENABLED: ${RECHERCHE_EUREKA_ENABLED:-true}
+      EUREKA_URL: ${EUREKA_URL:-http://172.16.1.241:8761/eureka/}
+      EUREKA_INSTANCE_IP_ADDRESS: ${EUREKA_INSTANCE_IP_ADDRESS:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -318,7 +272,9 @@ services:
       ROLE_MODELS_READ: ${ROLE_MODELS_READ:-medecin}
       ROLE_MODELS_TRAIN: ${ROLE_MODELS_TRAIN:-SUPER_ADMIN}
       EUREKA_ENABLED: ${EUREKA_ENABLED:-true}
-      EUREKA_URL: ${EUREKA_URL:-http://service-registry:8761/eureka/}
+      # Eureka du plan de contrôle (jamais un registre local : les 5 groupes
+      # partagent le même, sinon ils ne se voient pas).
+      EUREKA_URL: ${EUREKA_URL:-http://172.16.1.241:8761/eureka/}
       # Valeur figée exprès : le hostName annoncé à Eureka doit rester le nom de
       # ce service, sinon la gateway lb://ms-ia-complications ne le résout pas.
       EUREKA_INSTANCE_HOSTNAME: ms-ia-complications
@@ -333,8 +289,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
-      service-registry:
-        condition: service_started
       data-hub-postgres:
         condition: service_healthy
     networks:
@@ -353,4 +307,3 @@ networks:
 volumes:
   data-hub-pgdata:
   recherche-pgdata:
-  kafka-broker-data:
