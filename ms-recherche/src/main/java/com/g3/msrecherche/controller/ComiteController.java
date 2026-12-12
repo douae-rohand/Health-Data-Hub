@@ -4,13 +4,22 @@ import com.g3.msrecherche.dto.comite.DecisionRequest;
 import com.g3.msrecherche.dto.comite.DecisionResponse;
 import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
+import com.g3.msrecherche.entity.Chercheur;
 import com.g3.msrecherche.entity.StatutProjet;
+import com.g3.msrecherche.exception.ResourceNotFoundException;
 import com.g3.msrecherche.service.ComiteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -61,6 +71,26 @@ public class ComiteController {
     @ApiResponse(responseCode = "404", description = "Projet introuvable")
     public DemandeDetailResponse getDemande(@PathVariable Long id) {
         return service.getDemande(id);
+    }
+
+    @GetMapping("/comite/demandes/{id}/justificatif")
+    @Operation(summary = "Télécharger le justificatif de diplôme du chercheur",
+            description = "Fichier (PDF, JPEG ou PNG) déposé par le chercheur à l'origine de la demande.")
+    @ApiResponse(responseCode = "200", description = "Fichier du justificatif")
+    @ApiResponse(responseCode = "404", description = "Projet, profil ou justificatif introuvable")
+    public ResponseEntity<Resource> telechargerJustificatif(@PathVariable Long id) {
+        Chercheur chercheur = service.getChercheurAvecJustificatif(id);
+        FileSystemResource fichier = new FileSystemResource(chercheur.getJustificatifChemin());
+        if (!fichier.exists()) {
+            throw new ResourceNotFoundException("Le fichier du justificatif est introuvable");
+        }
+        String nom = chercheur.getJustificatifNom() != null ? chercheur.getJustificatifNom() : fichier.getFilename();
+        MediaType type = MediaTypeFactory.getMediaType(nom).orElse(MediaType.APPLICATION_OCTET_STREAM);
+        return ResponseEntity.ok()
+                .contentType(type)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(nom, StandardCharsets.UTF_8).build().toString())
+                .body(fichier);
     }
 
     @PatchMapping("/projects/{id}/decision")

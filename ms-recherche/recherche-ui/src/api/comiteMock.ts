@@ -5,6 +5,7 @@ import { ApiError } from "./client";
 import type { StatutProjet } from "../types/projet";
 import type { Decision, DecisionRequest, DemandeDetail, DemandeResume } from "../types/comite";
 import type { PerimetreRecherche } from "../types/perimetre";
+import type { ChercheurResponse } from "./chercheur";
 
 const MEMBRE_DEMO = "membre-comite-demo";
 
@@ -30,6 +31,20 @@ function perimetre(
   };
 }
 
+/** Profil chercheur de démo (miroir de ChercheurResponse). */
+function profil(
+  uid: string,
+  [organisme, fonction, specialite, diplome, orcid, telephone, lienPublications, justificatifNom]: [
+    string, string, string | null, string | null, string | null, string | null, string | null, string | null,
+  ],
+): ChercheurResponse {
+  return {
+    uid, organisme, fonction, specialite, diplome, orcid, telephone, lienPublications, justificatifNom,
+    dateCreation: daysAgo(60),
+    dateMiseAJour: daysAgo(30),
+  };
+}
+
 const projets: DemandeDetail[] = [
   {
     id: 1,
@@ -50,6 +65,7 @@ const projets: DemandeDetail[] = [
       2025,
     ),
     chercheurId: "chercheur-elmansouri",
+    chercheur: profil("chercheur-elmansouri", ["CHU Ibn Rochd — Casablanca", "Médecin épidémiologiste", "Endocrinologie", "Doctorat en médecine", "0000-0002-1825-0097", "+212 612 345 678", "https://scholar.google.com/citations?user=demo1", "diplome-elmansouri.pdf"]),
     statut: "SOUMIS",
     dateSoumission: daysAgo(6),
     dateMiseAJour: daysAgo(6),
@@ -72,6 +88,7 @@ const projets: DemandeDetail[] = [
       2025,
     ),
     chercheurId: "chercheur-benali",
+    chercheur: profil("chercheur-benali", ["Faculté de médecine de Rabat", "Professeure de néphrologie", "Néphrologie", "Doctorat en sciences médicales", "0000-0001-5109-3700", "+212 661 234 567", "https://www.researchgate.net/profile/demo-benali", "attestation-benali.pdf"]),
     statut: "SOUMIS",
     dateSoumission: daysAgo(4),
     dateMiseAJour: daysAgo(4),
@@ -94,6 +111,7 @@ const projets: DemandeDetail[] = [
       2025,
     ),
     chercheurId: "chercheur-tazi",
+    chercheur: profil("chercheur-tazi", ["Institut Pasteur du Maroc", "Chercheur en santé publique", "Biostatistique", "Master en épidémiologie", null, "+212 700 112 233", null, null]),
     statut: "EN_EVALUATION",
     dateSoumission: daysAgo(10),
     dateMiseAJour: daysAgo(2),
@@ -116,6 +134,7 @@ const projets: DemandeDetail[] = [
       2025,
     ),
     chercheurId: "chercheur-alaoui",
+    chercheur: profil("chercheur-alaoui", ["CHU Hassan II — Fès", "Cardiologue", "Cardiologie", "Doctorat en médecine", "0000-0003-1415-9269", null, null, "diplome-alaoui.png"]),
     statut: "ACCEPTE",
     dateSoumission: daysAgo(20),
     dateMiseAJour: daysAgo(12),
@@ -145,6 +164,7 @@ const projets: DemandeDetail[] = [
       2025,
     ),
     chercheurId: "chercheur-idrissi",
+    chercheur: null,
     statut: "REFUSE",
     dateSoumission: daysAgo(25),
     dateMiseAJour: daysAgo(18),

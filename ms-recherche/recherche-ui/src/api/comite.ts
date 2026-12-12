@@ -1,6 +1,6 @@
 // API de l'espace Comité — Personne 2.
 // En mode démo (VITE_USE_MOCKS=true), les appels utilisent les données simulées de comiteMock.ts.
-import { apiFetch, MODE_DEMO } from "./client";
+import { ApiError, apiFetch, apiFetchResponse, MODE_DEMO } from "./client";
 import { enregistrerDecisionMock, getDemandeMock, listerDemandesMock } from "./comiteMock";
 import type { StatutProjet } from "../types/projet";
 import type { Decision, DecisionRequest, DemandeDetail, DemandeResume } from "../types/comite";
@@ -30,4 +30,11 @@ export function enregistrerDecision(id: number, request: DecisionRequest): Promi
     method: "PATCH",
     body: JSON.stringify(request),
   });
+}
+
+/** GET /comite/demandes/{id}/justificatif — justificatif de diplôme du chercheur (fichier binaire). */
+export async function telechargerJustificatif(id: number): Promise<Blob> {
+  if (MODE_DEMO) throw new ApiError(404, "Justificatif indisponible en mode démo");
+  const response = await apiFetchResponse(`/comite/demandes/${id}/justificatif`);
+  return response.blob();
 }

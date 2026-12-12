@@ -5,6 +5,7 @@ import com.g3.msrecherche.dto.comite.DecisionResponse;
 import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
 import com.g3.msrecherche.dto.perimetre.PerimetreRecherche;
+import com.g3.msrecherche.entity.Chercheur;
 import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 import com.g3.msrecherche.entity.StatutProjet;
@@ -12,6 +13,7 @@ import com.g3.msrecherche.entity.TypeDecision;
 import com.g3.msrecherche.exception.BusinessException;
 import com.g3.msrecherche.exception.ResourceNotFoundException;
 import com.g3.msrecherche.mapper.ComiteMapper;
+import com.g3.msrecherche.repository.ChercheurRepository;
 import com.g3.msrecherche.repository.DecisionComiteRepository;
 import com.g3.msrecherche.repository.PerimetreRepository;
 import com.g3.msrecherche.repository.ProjetRepository;
@@ -34,15 +36,18 @@ public class ComiteService {
     private final ProjetRepository projetRepository;
     private final DecisionComiteRepository decisionComiteRepository;
     private final PerimetreRepository perimetreRepository;
+    private final ChercheurRepository chercheurRepository;
     private final AuditService auditService;
 
     public ComiteService(ProjetRepository projetRepository,
                          DecisionComiteRepository decisionComiteRepository,
                          PerimetreRepository perimetreRepository,
+                         ChercheurRepository chercheurRepository,
                          AuditService auditService) {
         this.projetRepository = projetRepository;
         this.decisionComiteRepository = decisionComiteRepository;
         this.perimetreRepository = perimetreRepository;
+        this.chercheurRepository = chercheurRepository;
         this.auditService = auditService;
     }
 
@@ -81,7 +86,24 @@ public class ComiteService {
 
         List<DecisionComite> decisions = decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(id);
         PerimetreRecherche perimetre = perimetreRepository.trouverParProjet(id).orElse(null);
-        return ComiteMapper.toDetail(projet, perimetre, decisions);
+        Chercheur chercheur = chercheurRepository.findById(projet.getChercheurId()).orElse(null);
+        return ComiteMapper.toDetail(projet, perimetre, chercheur, decisions);
+    }
+
+    /**
+     * Chemin du justificatif de diplôme du chercheur qui a déposé le projet, pour vérification par le comité.
+     *
+     * @throws ResourceNotFoundException si le projet, le profil ou le justificatif n'existe pas (404)
+     */
+    public Chercheur getChercheurAvecJustificatif(Long id) {
+        Projet projet = projetRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Projet " + id + " introuvable"));
+        Chercheur chercheur = chercheurRepository.findById(projet.getChercheurId())
+                .orElseThrow(() -> new ResourceNotFoundException("Profil du chercheur introuvable"));
+        if (chercheur.getJustificatifChemin() == null) {
+            throw new ResourceNotFoundException("Aucun justificatif fourni par le chercheur");
+        }
+        return chercheur;
     }
 
     /**

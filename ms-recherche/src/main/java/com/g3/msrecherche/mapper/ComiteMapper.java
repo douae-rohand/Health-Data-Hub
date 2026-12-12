@@ -1,9 +1,11 @@
 package com.g3.msrecherche.mapper;
 
+import com.g3.msrecherche.dto.chercheur.ChercheurResponse;
 import com.g3.msrecherche.dto.comite.DecisionResponse;
 import com.g3.msrecherche.dto.comite.DemandeDetailResponse;
 import com.g3.msrecherche.dto.comite.DemandeResumeResponse;
 import com.g3.msrecherche.dto.perimetre.PerimetreRecherche;
+import com.g3.msrecherche.entity.Chercheur;
 import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 
@@ -24,9 +26,12 @@ public final class ComiteMapper {
                 projet.getDateSoumission());
     }
 
-    /** @param perimetreStructure périmètre structuré du projet, {@code null} s'il n'est pas renseigné */
+    /**
+     * @param perimetreStructure périmètre structuré du projet, {@code null} s'il n'est pas renseigné
+     * @param chercheur          profil professionnel du chercheur, {@code null} s'il n'a pas été créé
+     */
     public static DemandeDetailResponse toDetail(Projet projet, PerimetreRecherche perimetreStructure,
-                                                 List<DecisionComite> decisions) {
+                                                 Chercheur chercheur, List<DecisionComite> decisions) {
         return new DemandeDetailResponse(
                 projet.getId(),
                 projet.getTitre(),
@@ -35,6 +40,7 @@ public final class ComiteMapper {
                 projet.getPerimetre(),
                 perimetreStructure,
                 projet.getChercheurId(),
+                chercheur == null ? null : ChercheurResponse.from(chercheur),
                 projet.getStatut(),
                 projet.getDateSoumission(),
                 projet.getDateMiseAJour(),

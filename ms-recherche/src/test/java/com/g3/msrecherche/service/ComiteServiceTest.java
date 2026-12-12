@@ -8,12 +8,14 @@ import com.g3.msrecherche.dto.perimetre.Domaine;
 import com.g3.msrecherche.dto.perimetre.PerimetreRecherche;
 import com.g3.msrecherche.dto.perimetre.Periode;
 import com.g3.msrecherche.dto.perimetre.Region;
+import com.g3.msrecherche.entity.Chercheur;
 import com.g3.msrecherche.entity.DecisionComite;
 import com.g3.msrecherche.entity.Projet;
 import com.g3.msrecherche.entity.StatutProjet;
 import com.g3.msrecherche.entity.TypeDecision;
 import com.g3.msrecherche.exception.BusinessException;
 import com.g3.msrecherche.exception.ResourceNotFoundException;
+import com.g3.msrecherche.repository.ChercheurRepository;
 import com.g3.msrecherche.repository.DecisionComiteRepository;
 import com.g3.msrecherche.repository.PerimetreRepository;
 import com.g3.msrecherche.repository.ProjetRepository;
@@ -52,6 +54,9 @@ class ComiteServiceTest {
 
     @Mock
     private PerimetreRepository perimetreRepository;
+
+    @Mock
+    private ChercheurRepository chercheurRepository;
 
     @Mock
     private AuditService auditService;
@@ -163,6 +168,42 @@ class ComiteServiceTest {
         when(perimetreRepository.trouverParProjet(9L)).thenReturn(Optional.empty());
 
         assertThat(service.getDemande(9L).perimetreStructure()).isNull();
+    }
+
+    @Test
+    void leDetailContientLeProfilCompletDuChercheur() {
+        Projet projet = projet(10L, StatutProjet.EN_EVALUATION);
+        Chercheur chercheur = new Chercheur();
+        chercheur.setUid("chercheur-10");
+        chercheur.setOrganisme("CHU Ibn Rochd");
+        chercheur.setFonction("Épidémiologiste");
+        chercheur.setSpecialite("Endocrinologie");
+        chercheur.setDiplome("Doctorat en santé publique");
+        chercheur.setOrcid("0000-0002-1825-0097");
+        chercheur.setTelephone("+212 612 345 678");
+        chercheur.setLienPublications("https://scholar.google.com/x");
+        chercheur.setJustificatifNom("diplome.pdf");
+        when(projetRepository.findById(10L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(10L)).thenReturn(List.of());
+        when(chercheurRepository.findById("chercheur-10")).thenReturn(Optional.of(chercheur));
+
+        DemandeDetailResponse detail = service.getDemande(10L);
+
+        assertThat(detail.chercheur()).isNotNull();
+        assertThat(detail.chercheur().organisme()).isEqualTo("CHU Ibn Rochd");
+        assertThat(detail.chercheur().fonction()).isEqualTo("Épidémiologiste");
+        assertThat(detail.chercheur().orcid()).isEqualTo("0000-0002-1825-0097");
+        assertThat(detail.chercheur().justificatifNom()).isEqualTo("diplome.pdf");
+    }
+
+    @Test
+    void unChercheurSansProfilDonneNull() {
+        Projet projet = projet(11L, StatutProjet.EN_EVALUATION);
+        when(projetRepository.findById(11L)).thenReturn(Optional.of(projet));
+        when(decisionComiteRepository.findByProjetIdOrderByDateDecisionDesc(11L)).thenReturn(List.of());
+        when(chercheurRepository.findById("chercheur-11")).thenReturn(Optional.empty());
+
+        assertThat(service.getDemande(11L).chercheur()).isNull();
     }
 
     @Test

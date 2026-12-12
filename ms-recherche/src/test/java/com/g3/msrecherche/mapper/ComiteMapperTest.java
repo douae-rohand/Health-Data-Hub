@@ -37,7 +37,7 @@ class ComiteMapperTest {
         decision.setCommentaire("Périmètre trop large");
         decision.setMembreComiteId("comite-1");
 
-        DemandeDetailResponse detail = ComiteMapper.toDetail(projet, null, List.of(decision));
+        DemandeDetailResponse detail = ComiteMapper.toDetail(projet, null, null, List.of(decision));
 
         assertThat(detail.perimetre()).isEqualTo("Région Rabat-Salé-Kénitra, 2020-2025");
         assertThat(detail.decisions()).singleElement().satisfies(d -> {

@@ -102,7 +102,7 @@ class ComiteControllerTest {
     void unMembreDuComiteVoitLeDetail() throws Exception {
         when(service.getDemande(5L)).thenReturn(new DemandeDetailResponse(
                 5L, "Diabète de type 2", "Étude des complications", "Réduire les amputations",
-                "Région Rabat-Salé-Kénitra, 2020-2025", null, "chercheur-1", StatutProjet.EN_EVALUATION,
+                "Région Rabat-Salé-Kénitra, 2020-2025", null, "chercheur-1", null, StatutProjet.EN_EVALUATION,
                 Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-05T09:00:00Z"), List.of()));
 
         mvc.perform(get(URL + "/5").with(role("COMITE_RECHERCHE")))
